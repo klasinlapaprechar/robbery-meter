@@ -1,0 +1,403 @@
+<meta charset="utf-8">
+<title>Robbery Meter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: a fight-night stats page. Top bar with search; tale-of-the-tape header (red corner left, blue right);
+   official result; mirrored round stats; plain ranked table; method notes. */
+:root {
+  --paper: #ffffff; --ink: #121316; --sub: #5b606a; --rule: #dfe1e5; --rule-2: #eff0f2; --tint: #f5f6f7;
+  --red: #d20a0a; --red-tint: #fce8e8; --blue: #1a4fc0; --blue-tint: #e6edfb;
+  --na: #2c2f35; --nb: #8a8f99;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0f1012; --ink: #ececee; --sub: #9a9fa8; --rule: #2b2e34; --rule-2: #1d1f23; --tint: #17191c;
+  --red: #ff4b4b; --red-tint: #3b1515; --blue: #5f8eff; --blue-tint: #172440; --na: #e3e4e7; --nb: #7c818a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #0f1012; --ink: #ececee; --sub: #9a9fa8; --rule: #2b2e34; --rule-2: #1d1f23; --tint: #17191c;
+  --red: #ff4b4b; --red-tint: #3b1515; --blue: #5f8eff; --blue-tint: #172440; --na: #e3e4e7; --nb: #7c818a; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); }
+.inner { max-width: 960px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top { position: relative; }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, var(--red) 50%, var(--blue) 50%); transform-origin: center; animation: grow .9s var(--ease) both; }
+.top .inner { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 32px; align-items: center; padding-block: 16px; }
+.mark { font: 700 28px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.mark small { display: block; font: 400 13px/1.3 var(--body); text-transform: none; letter-spacing: 0; color: var(--sub); margin-top: 4px; }
+.search { position: relative; }
+.search input { width: 100%; font: 500 16px var(--body); padding: 11px 12px; border: 1px solid var(--rule); border-bottom: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); outline: none; }
+.search input:focus { border-color: var(--ink); }
+.list { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; background: var(--paper); border: 1px solid var(--ink); border-top: 0; margin: 0; padding: 0; list-style: none; max-height: 440px; overflow-y: auto; }
+.list li { padding: 9px 12px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--rule-2); }
+.list li[aria-selected="true"], .list li:hover { background: var(--tint); }
+.list .who { font-weight: 600; } .list .meta { font-size: 13px; color: var(--sub); }
+.list .empty { color: var(--sub); cursor: default; display: block; }
+main { padding-block: 28px 64px; display: grid; gap: 48px; }
+section { min-width: 0; }
+h2 { font: 700 22px/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
+.event { margin: 0 0 14px; color: var(--sub); font-size: 14px; }
+.fight.known { --ca: var(--red); --cb: var(--blue); --ca-t: var(--red-tint); --cb-t: var(--blue-tint); }
+.fight.unknown { --ca: var(--na); --cb: var(--nb); --ca-t: var(--tint); --cb-t: var(--tint); }
+.tape { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; align-items: end; }
+.corner { min-width: 0; display: grid; }
+.corner.b { text-align: right; }
+.cbar { display: block; height: 6px; margin-bottom: 8px; }
+.corner.a .cbar { background: var(--ca); transform-origin: left; } .corner.b .cbar { background: var(--cb); transform-origin: right; }
+.clabel { font-size: 13px; color: var(--sub); }
+.name { display: block; font: 700 38px/1 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
+.corner.a .name { color: var(--ca) } .corner.b .name { color: var(--cb) }
+.res { font: 600 14px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.vs { font: 600 18px var(--display); color: var(--sub); padding-bottom: 6px; }
+.result { margin-top: 18px; padding: 12px 16px 13px; border-left: 6px solid var(--cw, var(--ink)); background: var(--tint); }
+.rlabel { font: 600 12px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--sub); }
+.rmain { font: 700 26px/1.1 var(--display); text-transform: uppercase; margin-top: 3px; overflow-wrap: anywhere; }
+.rmain .rwin { color: var(--cw, var(--ink)); } .rmain .def { font-weight: 500; color: var(--sub); }
+.rhow { font-size: 15px; margin-top: 5px; } .rhow b { font-weight: 600; }
+.verdict.fin .num { font-size: 64px; }
+.verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 24px; align-items: center; margin-top: 28px; padding: 20px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.num { font: 700 88px/.9 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.num span { font-size: .45em; }
+.band { display: inline-block; font: 700 18px/1 var(--display); text-transform: uppercase; letter-spacing: .05em; padding: 5px 8px 4px; border: 2px solid var(--ink); }
+.band.legit { border-color: var(--rule); color: var(--sub); } .band.close { border-color: var(--nb); }
+.band.quest { background: var(--rule); border-color: var(--rule); } .band.rob { background: var(--ink); color: var(--paper); }
+.vtext p { margin: 8px 0 0; max-width: 60ch; }
+.scale { grid-column: 1 / -1; margin-top: 16px; }
+.bar { position: relative; height: 10px; background: var(--rule-2); }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--ink); transition: width 1.1s var(--ease) .45s; }
+.bar b { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--sub); }
+.blabels { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 12px; color: var(--sub); margin-top: 6px; }
+.blabels span { padding-left: 4px; border-left: 1px solid var(--rule); }
+.lede { margin: 24px 0 0; max-width: 64ch; }
+.rounds { display: grid; }
+.rrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--rule-2); font-variant-numeric: tabular-nums; }
+.rhead { font-size: 13px; color: var(--sub); padding: 0 0 6px; }
+.sa { text-align: right } .sb { text-align: left }
+.stat { font-size: 14px; color: var(--sub); } .stat b { color: var(--ink); font-weight: 600; } .stat .kd { color: var(--ink); font-weight: 600; }
+.mid { text-align: center; font-size: 13px; color: var(--sub); }
+.mid .rl { font: 700 15px var(--display); text-transform: uppercase; color: var(--ink); letter-spacing: .04em; }
+.split { display: flex; height: 8px; margin: 5px 0 4px; }
+.split i:first-child { background: var(--ca) } .split i:last-child { background: var(--cb) }
+.note { font-size: 13px; color: var(--sub); margin: 10px 0 0; max-width: 72ch; }
+.tabs { display: flex; gap: 20px; margin: 0 0 8px; }
+.tabs button { font: 600 15px var(--body); background: none; border: 0; border-bottom: 2px solid transparent; padding: 4px 0; color: var(--sub); cursor: pointer; }
+.tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.board th { text-align: left; font-size: 12px; color: var(--sub); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+.board td { padding: 9px 8px; border-bottom: 1px solid var(--rule-2); vertical-align: top; }
+.board tr[data-id] { cursor: pointer; } .board tr[data-id]:hover td { background: var(--tint); }
+.board .rk { color: var(--sub); width: 32px; } .board .sc2 { text-align: right; font: 700 20px var(--display); }
+.board .ev { color: var(--sub); font-size: 14px; }
+.method { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px; }
+.rates { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rates td { padding: 6px 0; border-bottom: 1px solid var(--rule-2); } .rates td:last-child { text-align: right; font-weight: 600; }
+.method p { margin: 0 0 12px; }
+footer { font-size: 13px; color: var(--sub); border-top: 1px solid var(--rule); padding-top: 12px; }
+button:focus-visible, tr:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Motion: one easing curve and a shared stagger step, so every entrance reads as part of the same broadcast package. */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --step: 110ms; }
+@keyframes grow { from { transform: scaleX(0) } }
+@keyframes slideL { from { transform: translateX(-36px); opacity: 0 } }
+@keyframes slideR { from { transform: translateX(36px); opacity: 0 } }
+@keyframes rise { from { transform: translateY(24px); opacity: 0 } }
+@keyframes fade { from { opacity: 0 } }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0 } 65% { transform: scale(1.18); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes slam { 0% { transform: scale(2.4) rotate(-5deg); opacity: 0 } 55% { transform: scale(.92) rotate(0); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes shake { 0%, 100% { transform: none } 20% { transform: translateX(-6px) } 40% { transform: translateX(5px) } 60% { transform: translateX(-3px) } 80% { transform: translateX(2px) } }
+@keyframes drop { from { transform: translateY(-6px); opacity: 0 } }
+.corner .cbar { animation: grow .7s var(--ease) both; }
+.corner.a .name { animation: slideL .6s var(--ease) .3s both; } .corner.b .name { animation: slideR .6s var(--ease) .3s both; }
+.corner .clabel, .corner .res { animation: fade .4s ease .65s both; }
+.vs { animation: pop .5s var(--ease) .5s both; }
+.result { animation: fade .4s ease .75s both; }
+.verdict .band { animation: slam .45s var(--ease) 1.5s both; }
+.verdict.rob { animation: shake .45s ease 1.95s both; }
+.reveal.in .rrow { animation: rise .45s var(--ease) both; animation-delay: calc(var(--i) * var(--step)); }
+.reveal.in .split i:first-child { transform-origin: right; animation: grow .7s var(--ease) both; animation-delay: calc(var(--i) * var(--step) + 150ms); }
+.reveal.in .split i:last-child { transform-origin: left; animation: grow .7s var(--ease) both; animation-delay: calc(var(--i) * var(--step) + 150ms); }
+.reveal.in .board tbody tr { animation: rise .35s var(--ease) both; animation-delay: calc(var(--i) * 40ms); }
+.reveal.in .sbar i { animation: grow .8s var(--ease) both; animation-delay: calc(var(--i) * 40ms + 200ms); }
+.sbar { height: 3px; background: var(--rule-2); margin-top: 4px; } .sbar i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+.list li { animation: drop .2s var(--ease) both; animation-delay: calc(var(--i) * 22ms); }
+.board tr[data-id] td:first-child { box-shadow: inset 0 0 0 var(--ink); transition: box-shadow .2s var(--ease); }
+.board tr[data-id]:hover td:first-child, .board tr[data-id]:focus-visible td:first-child { box-shadow: inset 4px 0 0 var(--ink); }
+.search input { transition: border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.search input:focus { box-shadow: 0 2px 0 var(--ink); }
+@media (max-width: 680px) {
+  .top .inner { grid-template-columns: 1fr; }
+  .name { font-size: 28px } .num { font-size: 68px } .method { grid-template-columns: 1fr; }
+  .rrow { grid-template-columns: 1fr 1fr; gap: 6px 12px; } .rrow .mid { grid-column: 1 / -1; order: -1; }
+  .rhead .mid { display: none; } .board .ev { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+
+<header class="top">
+  <div class="inner">
+    <div class="mark">Robbery Meter<small>UFC decisions re-scored from the round stats</small></div>
+    <div class="search" role="search">
+      <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Loading fights&hellip;"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-label="Search for a fighter or matchup">
+      <ul class="list" id="results" role="listbox" hidden></ul>
+    </div>
+  </div>
+</header>
+
+<main class="inner">
+  <section class="fight" id="fight" aria-live="polite"><p class="note">Loading fights&hellip;</p></section>
+
+  <section class="reveal">
+    <h2>Biggest robberies</h2>
+    <div class="tabs" id="eras"></div>
+    <div style="overflow-x:auto"><table class="board"><thead><tr><th>#</th><th>Fight</th><th class="ev">Event</th><th style="text-align:right">Score</th></tr></thead><tbody id="board"></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Method</h2>
+    <div class="method">
+      <div>
+        <table class="rates" id="rates"></table>
+        <p class="note">What one of each is worth to a judge, in significant head strikes. Fit by logistic regression on every round from a sweep scorecard.</p>
+      </div>
+      <div>
+        <p>For each round, a logistic regression turns the stat differences into the chance a typical judge gives the round to each fighter. It learns from rounds whose winner we know: when a judge's card is a sweep (30-27 or 50-45), that fighter won every round on it.</p>
+        <p>A judge gives the fight to whoever wins more rounds, so the chance a typical judge picks each fighter adds up every way the rounds could fall. The score is the chance a typical judge picks the fighter who officially lost.</p>
+        <p class="note">Knockouts, TKOs and submissions aren't scored: if the judges never decided it, it can't be a robbery. Stats don't measure damage, so a high score means the result is surprising given the numbers. Corner colors follow ufcstats' listing order, which matches UFC.com's red and blue corners for events since March 21, 2010. Earlier fights are listed winner first, so their corners aren't shown.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer id="foot">Data: ufcstats.com, via the open scrape_ufc_stats dataset. A Stanford CS109 Probability Challenge project.</footer>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = s => String(s).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ");
+const pct = x => Math.round(x * 100) + "%";
+const DOT = " · ", DASH = "–";
+const CORNERS_FROM = "2010-03-21";
+const BANDS = [
+  { max: .25, name: "Legit", cls: "legit", say: "The stats back the result." },
+  { max: .5, name: "Close call", cls: "close", say: "Close on the stats. The result is defensible." },
+  { max: .75, name: "Questionable", cls: "quest", say: "The stats favored the fighter who lost." },
+  { max: 1.01, name: "Robbery", cls: "rob", say: "The stats clearly favored the fighter who lost." },
+];
+const band = r => BANDS.find(b => r < b.max);
+const known = f => f.d >= CORNERS_FROM;
+const last = n => String(n).split(" ").slice(1).join(" ") || String(n);
+const fmtDate = d => d ? new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+let DATA, FIGHTS = [], BY_ID = new Map(), active = -1, matches = [];
+
+function methodText(f) {
+  const m = f.m || "";
+  if (m.startsWith("Decision")) return m.replace("Decision - ", "").toLowerCase() + " decision";
+  return `${m}${f.r ? `, round ${f.r}` : ""}${f.t ? ` (${f.t})` : ""}`;
+}
+
+// Official result, spelled out: method, then judges' scores (winner first) or round, time and how.
+const METHOD_NAME = m => m.startsWith("Decision") ? m.replace("Decision - ", "") + " decision"
+  : m === "TKO - Doctor's Stoppage" ? "TKO (doctor's stoppage)" : m === "DQ" ? "Disqualification" : m;
+function howText(f) {
+  const m = f.m || "", parts = [`<b>${esc(METHOD_NAME(m))}</b>`];
+  if (m.startsWith("Decision")) {
+    if (f.r) parts.push(`${f.r} rounds`);
+    const js = (f.j || []).map(j => f.w === "B" ? `${j[2]}-${j[1]}` : `${j[1]}-${j[2]}`);
+    if (js.length) parts.push(`Judges ${js.join(", ")}`);
+  } else {
+    if (f.r) parts.push(`Round ${f.r}${f.t ? `, ${esc(f.t)}` : ""}`);
+    if (f.h) parts.push(esc(f.h));
+  }
+  return parts.join(DOT);
+}
+const FIN = { "KO/TKO": "KO", "Submission": "SUB", "TKO - Doctor's Stoppage": "TKO", "DQ": "DQ" };
+function finishText(f, W, L) {
+  const r = f.r ? ` in round ${f.r}` : "";
+  return f.m === "KO/TKO" ? `${W} stopped ${L}${r}` : f.m === "Submission" ? `${W} submitted ${L}${r}`
+    : f.m === "TKO - Doctor's Stoppage" ? `The doctor stopped it${r}, giving ${W} the win`
+    : f.m === "DQ" ? `${L} was disqualified${r}` : f.m === "Could Not Continue" ? `${L} couldn't continue${r}`
+    : `${W} won by ${f.m.toLowerCase()}${r}`;
+}
+
+
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.add("in"); IO.unobserve(e.target); }
+}), { threshold: .12 }) : null;
+const reveal = root => root.querySelectorAll(".reveal").forEach(el => IO ? IO.observe(el) : el.classList.add("in"));
+function countUp(el, to) {
+  if (!el || REDUCED) return;
+  const t0 = performance.now() + 450, dur = 1100;
+  el.textContent = "0";
+  const tick = now => {
+    const t = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - t, 3);
+    el.textContent = Math.round(to * e);
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function renderFight(f) {
+  const A = f.a, B = f.b, k = known(f);
+  const sec = $("#fight");
+  sec.className = "fight " + (k ? "known" : "unknown");
+  const W = f.w === "A" ? A : f.w === "B" ? B : null, L = f.w === "A" ? B : A;
+  const lab = side => k ? (side === "a" ? "Red corner" : "Blue corner") : "Corner not recorded";
+  const res = side => (f.w === "A" && side === "a") || (f.w === "B" && side === "b") ? "Winner" : f.w === "draw" ? "Draw" : " ";
+  let html = `<p class="event">${esc(f.e)}${DOT}${esc(fmtDate(f.d))}${f.wc ? DOT + esc(f.wc) : ""}</p>
+    <div class="tape">
+      <div class="corner a"><i class="cbar"></i><span class="clabel">${lab("a")}</span><span class="name">${esc(A)}</span><span class="res">${res("a")}</span></div>
+      <div class="vs">vs</div>
+      <div class="corner b"><i class="cbar"></i><span class="clabel">${lab("b")}</span><span class="name">${esc(B)}</span><span class="res">${res("b")}</span></div>
+    </div>
+    <div class="result" style="--cw:${W ? (W === A ? "var(--ca)" : "var(--cb)") : "var(--ink)"}">
+      <div class="rlabel">Official result</div>
+      <div class="rmain">${W ? `<span class="rwin">${esc(W)}</span> <span class="def">def.</span> ${esc(L)}` : f.w === "draw" ? `Draw${DOT}${esc(A)} vs. ${esc(B)}` : `No contest${DOT}${esc(A)} vs. ${esc(B)}`}</div>
+      <div class="rhow">${howText(f)}</div>
+    </div>`;
+
+  if (f.q && W && f.rob != null) {
+    const b = band(f.rob), n = Math.round(f.rob * 100);
+    html += `<div class="verdict ${b.cls}">
+      <div class="num"><b id="numv" style="font-weight:inherit">${n}</b><span>%</span></div>
+      <div class="vtext"><span class="band ${b.cls}">${b.name}</span>
+        <p>Chance a typical judge, scoring only from these stats, gives the fight to ${esc(L)}: about ${n} of every 100 judges. ${b.say}</p></div>
+      <div class="scale"><div class="bar"><i id="fill" style="width:0%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b></div>
+        <div class="blabels">${BANDS.map(x => `<span>${x.name}</span>`).join("")}</div></div>
+    </div>`;
+  } else if (f.q && f.w === "draw") {
+    const fav = f.q[0] >= f.q[1] ? A : B;
+    html += `<p class="lede">Scored a draw. Going by the stats, a typical judge picks ${esc(fav)} ${pct(Math.max(f.q[0], f.q[1]))} of the time and scores it even ${pct(f.q[2])} of the time.</p>`;
+  } else if (W && f.m && !f.m.startsWith("Decision")) {
+    html += `<div class="verdict fin">
+      <div class="num">${FIN[f.m] || "WIN"}</div>
+      <div class="vtext"><span class="band">Not a robbery</span>
+        <p>${esc(finishText(f, W, L))}, so no judge ever scored it. A finish can't be a robbery: the meter only re-scores fights that went to the judges.</p></div>
+    </div>`;
+  } else if (f.m && !f.m.startsWith("Decision")) {
+    html += `<p class="lede">No contest, so there's no winner to re-score.</p>`;
+  } else if (f.m && f.m.startsWith("Decision")) {
+    html += `<p class="lede">This decision can't be re-scored. It predates 5-minute rounds, or round-by-round stats are missing.</p>`;
+  }
+
+  if (f.rd && f.rd.length) {
+    const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const stats = (sig, td, ctrl, kd, sub) => `<b>${sig}</b> sig. strikes<br>${td} takedowns${DOT}${mmss(ctrl)} control${kd ? `<br><span class="kd">${kd} knockdown${kd > 1 ? "s" : ""}</span>` : ""}${sub ? `${kd ? DOT : "<br>"}${sub} sub. att.` : ""}`;
+    html += `<section class="reveal" style="margin-top:36px"><h2>Round by round</h2>
+      <div class="rrow rhead"><div class="sa">${esc(A)}</div><div class="mid">Chance a typical judge gives the round to each fighter</div><div class="sb">${esc(B)}</div></div>
+      <div class="rounds">` + f.rd.map((r, i) => {
+        const [p, sa, sb, ka, kb, ta, tb, ca, cb, ua, ub] = r;
+        const mid = p == null ? `<div class="rl">Round ${i + 1}</div>Fight ended this round`
+          : `<div class="rl">Round ${i + 1}</div><div class="split" role="img" aria-label="${esc(A)} ${Math.round(p * 100)}%, ${esc(B)} ${100 - Math.round(p * 100)}%"><i style="width:${p * 100}%"></i><i style="width:${(1 - p) * 100}%"></i></div>${Math.round(p * 100)}% ${DASH} ${100 - Math.round(p * 100)}%`;
+        return `<div class="rrow" style="--i:${i}"><div class="stat sa">${stats(sa, ta, ca, ka, ua)}</div><div class="mid">${mid}</div><div class="stat sb">${stats(sb, tb, cb, kb, ub)}</div></div>`;
+      }).join("") + `</div></section>`;
+  }
+
+  sec.innerHTML = html;
+  reveal(sec);
+  if ($("#numv")) countUp($("#numv"), Math.round(f.rob * 100));
+  const fill = $("#fill");
+  if (fill) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = f.rob * 100 + "%"; }));
+}
+
+function show(f, push = true) { renderFight(f); if (push) history.replaceState(null, "", "#fight-" + f.i); }
+
+function search(qs) {
+  const toks = norm(qs).split(/\s+/).filter(t => t && t !== "vs" && t !== "v");   // "A vs. B" searches for A and B
+  if (!toks.length) return [];
+  let out = [], anyNames = false;
+  for (const f of FIGHTS) {
+    let score = 0, ok = true, allNames = true;
+    for (const t of toks) {
+      if (f._names.includes(" " + t)) score += 3;
+      else if (f._all.includes(t)) { score += 1; allNames = false; }
+      else { ok = false; break; }
+    }
+    if (ok) { out.push([score + (f.rob != null ? .5 : 0) + f._yr / 10000, f, allNames]); anyNames ||= allNames; }
+  }
+  if (anyNames) out = out.filter(x => x[2]);
+  return out.sort((x, y) => y[0] - x[0]).slice(0, 10).map(x => x[1]);
+}
+
+function renderList() {
+  const ul = $("#results"), input = $("#q");
+  if (!input.value.trim()) { ul.hidden = true; input.setAttribute("aria-expanded", "false"); return; }
+  ul.innerHTML = matches.length ? matches.map((f, i) => {
+    const k = known(f), ca = k ? "var(--red)" : "inherit", cb = k ? "var(--blue)" : "inherit";
+    return `<li role="option" id="opt-${i}" aria-selected="${i === active}" data-i="${i}" style="--i:${i}"><div style="min-width:0"><div class="who"><span style="color:${ca}">${esc(f.a)}</span> vs. <span style="color:${cb}">${esc(f.b)}</span></div>
+      <div class="meta">${esc(f.e)}${DOT}${esc(f.d.slice(0, 4))}${DOT}${esc((f.m || "").replace("Decision - ", "").replace(/ - .*/, ""))}</div></div>
+      ${f.rob != null ? `<span class="band ${band(f.rob).cls}" style="font-size:13px">${band(f.rob).name}</span>` : ""}</li>`;
+  }).join("") : `<li class="empty" role="option" aria-disabled="true">No fights match. Try a last name.</li>`;
+  ul.hidden = false; input.setAttribute("aria-expanded", "true");
+  input.setAttribute("aria-activedescendant", active >= 0 ? "opt-" + active : "");
+}
+
+function pick(i) {
+  const f = matches[i]; if (!f) return;
+  $("#q").value = `${f.a} vs. ${f.b}`; matches = []; active = -1;
+  $("#results").hidden = true; $("#q").setAttribute("aria-expanded", "false");
+  show(f);
+}
+
+function renderBoard(era) {
+  const pool = FIGHTS.filter(f => f.rob != null && (era === "all" || f._yr >= era)).sort((a, b) => b.rob - a.rob).slice(0, 15);
+  $("#board").innerHTML = pool.map((f, i) => {
+    const W = f.w === "A" ? f.a : f.b;
+    return `<tr tabindex="0" data-id="${esc(f.i)}" style="--i:${i}"><td class="rk">${i + 1}</td><td><b>${esc(f.a)}</b> vs. <b>${esc(f.b)}</b><div class="ev" style="display:block">${esc(W)} won${DOT}${esc(methodText(f))}${DOT}${esc(f.d.slice(0, 4))}</div></td><td class="ev">${esc(f.e)}</td><td class="sc2">${pct(f.rob)}<div class="sbar"><i style="width:${f.rob * 100}%"></i></div></td></tr>`;
+  }).join("");
+  document.querySelectorAll("#eras button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.era === String(era))));
+}
+
+function renderRates(meta) {
+  const unit = { kd: "Knockdown", sub: "Submission attempt", ctrl_min: "Minute of control", td: "Takedown", rev: "Reversal", head: "Significant head strike", body: "Significant body strike", leg: "Significant leg strike" };
+  $("#rates").innerHTML = Object.entries(meta.features).sort((a, b) => b[1].head_strike_equivalents - a[1].head_strike_equivalents)
+    .map(([k, x]) => `<tr><td>${unit[k] || esc(x.label)}</td><td>${x.head_strike_equivalents.toFixed(1)}</td></tr>`).join("");
+}
+
+async function init() {
+  try { DATA = await (await fetch("data.json")).json(); }
+  catch (e) { $("#fight").innerHTML = `<p class="note">Couldn't load the fight data. Reload the page to try again.</p>`; return; }
+  FIGHTS = DATA.fights.map(f => (f._names = " " + norm(f.a + " " + f.b), f._all = norm(`${f.a} ${f.b} ${f.e} ${f.d.slice(0, 4)}`), f._yr = +f.d.slice(0, 4) || 0, f));
+  FIGHTS.forEach(f => BY_ID.set(f.i, f));
+  const input = $("#q");
+  input.placeholder = `Search ${FIGHTS.length.toLocaleString()} fights by fighter or matchup`;
+  input.addEventListener("input", () => { matches = search(input.value); active = matches.length ? 0 : -1; renderList(); });
+  input.addEventListener("keydown", e => {
+    if ($("#results").hidden) return;
+    const move = d => {
+      active = Math.max(0, Math.min(matches.length - 1, active + d));
+      document.querySelectorAll("#results li[data-i]").forEach(li => li.setAttribute("aria-selected", String(+li.dataset.i === active)));
+      input.setAttribute("aria-activedescendant", "opt-" + active);
+      const cur = document.getElementById("opt-" + active); if (cur) cur.scrollIntoView({ block: "nearest" });
+      e.preventDefault();
+    };
+    if (e.key === "ArrowDown") move(1);
+    else if (e.key === "ArrowUp") move(-1);
+    else if (e.key === "Enter") { pick(active); e.preventDefault(); }
+    else if (e.key === "Escape") { $("#results").hidden = true; input.setAttribute("aria-expanded", "false"); }
+  });
+  $("#results").addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+  input.addEventListener("blur", () => setTimeout(() => { $("#results").hidden = true; input.setAttribute("aria-expanded", "false"); }, 120));
+  input.addEventListener("focus", () => { if (input.value.trim() && matches.length) renderList(); });
+
+  $("#eras").innerHTML = [["all", "All time"], [2020, "Since 2020"], [2010, "Since 2010"]].map(([v, l]) => `<button type="button" data-era="${v}">${l}</button>`).join("");
+  $("#eras").addEventListener("click", e => { const b = e.target.closest("button"); if (b) renderBoard(b.dataset.era === "all" ? "all" : +b.dataset.era); });
+  const open = el => { const f = BY_ID.get(el.dataset.id); if (f) { show(f); window.scrollTo({ top: 0, behavior: "smooth" }); } };
+  $("#board").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) open(tr); });
+  $("#board").addEventListener("keydown", e => { if (e.key === "Enter") { const tr = e.target.closest("tr[data-id]"); if (tr) open(tr); } });
+  renderBoard("all");
+  reveal(document.querySelector("main"));
+  renderRates(DATA.meta);
+  $("#foot").textContent = `Data: ufcstats.com, via the open scrape_ufc_stats dataset, through ${fmtDate(DATA.meta.data_through)}. ${DATA.meta.n_fights.toLocaleString()} fights; ${DATA.meta.n_scored.toLocaleString()} decisions re-scored. A Stanford CS109 Probability Challenge project.`;
+
+  const fromHash = () => {
+    const f = BY_ID.get(location.hash.replace("#fight-", "")) || FIGHTS.find(x => x.a === "Sean Strickland" && x.b === "Dricus Du Plessis" && x.rob != null) || FIGHTS.find(x => x.rob != null);
+    show(f, false);
+  };
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+}
+init();
+</script>
